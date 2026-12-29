@@ -27,7 +27,13 @@ select,input{background:#fff;color:#111;border-radius:10px;border:0;padding:11px
 .barco-icone{background:#ffb703;color:#111;border:2px solid #fff;border-radius:50%;width:34px;height:34px;line-height:30px;text-align:center;font-size:19px;box-shadow:0 2px 8px #0008}
 .barco-icone.risco{background:#ff5964;color:#fff}.barco-icone.parado{background:#8ecae6}
 .porto-icone{background:#073b4c;color:#fff;border:2px solid #2ec4b6;border-radius:50%;width:28px;height:28px;line-height:24px;text-align:center;font-weight:800}
-small{opacity:.85}canvas{width:100%;height:110px;background:#092033;border-radius:10px}
+small{opacity:.85}
+.busca{display:flex;flex-wrap:wrap;gap:8px}.busca input{flex:1;min-width:200px}
+#resultadosBusca{margin-top:8px}.resultado{width:100%;text-align:left;background:#12364d;margin:4px 0}
+.badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800}
+.badge.cheia{background:#ff5964;color:#fff}.badge.seca{background:#ffb703;color:#222}.badge.normal{background:#2ec4b6;color:#06281f}
+form.op{display:grid;gap:7px;margin:8px 0}form.op input,form.op select{width:100%}
+.hist-item{padding:8px 0;border-bottom:1px solid #1b435c}.atraso{color:#ffb703;font-weight:700}.no-prazo{color:#2ec4b6;font-weight:700}canvas{width:100%;height:110px;background:#092033;border-radius:10px}
 .sliderbox{display:flex;align-items:center;gap:10px;flex:1;min-width:260px}input[type=range]{flex:1;padding:0}
 @media(max-width:900px){.layout{grid-template-columns:1fr}#mapa{height:58vh;min-height:420px}h1{font-size:22px}}
 </style>
@@ -49,6 +55,11 @@ small{opacity:.85}canvas{width:100%;height:110px;background:#092033;border-radiu
 
 <main class="layout">
   <section>
+    <div class="painel">
+      <h2>🔎 Buscar embarcação ou porto</h2>
+      <div class="busca"><input id="busca" list="listaBusca" placeholder="Ex.: Estrela, Parintins, Coari..." aria-label="Buscar embarcação ou porto"><datalist id="listaBusca"></datalist><button id="btnBuscar">Buscar e voar</button></div>
+      <div id="resultadosBusca"><small>Digite parte do nome; ao escolher, o mapa voa até o local.</small></div>
+    </div>
     <div id="mapa" aria-label="Mapa simulado dos rios"></div>
     <div class="painel" style="margin-top:12px">
       <h2>📦 Rastrear carga</h2>
@@ -80,6 +91,16 @@ small{opacity:.85}canvas{width:100%;height:110px;background:#092033;border-radiu
     </div>
 
     <div class="painel"><h2>🚨 Alertas ao vivo</h2><div id="alertas"></div></div>
+    <div class="painel"><h2>🕘 Histórico de viagens</h2><p><small>Viagens concluídas simuladas e ocorrências registradas pelo operador.</small></p><div id="historicoViagens"></div></div>
+    <div class="painel"><h2>🛠️ Painel do operador</h2><p><small>Cadastros salvos neste aparelho (localStorage). Dados de demonstração.</small></p>
+      <h3>Nova embarcação</h3>
+      <form class="op" id="formBarco"><input id="opBarcoNome" placeholder="Nome da embarcação" required><select id="opBarcoTipo"><option>Carga</option><option>Passageiros</option><option>Encomendas</option><option>Combustível</option></select><select id="opBarcoRota"><option value="amazonas">Manaus → Itacoatiara → Parintins</option><option value="solimoes">Manaus → Manacapuru → Coari</option><option value="negro">Manaus → Novo Airão</option></select><input id="opBarcoDestino" placeholder="Destino" required><input id="opBarcoVel" type="number" min="5" max="40" value="18" aria-label="Velocidade base km/h"><button>Cadastrar embarcação</button></form>
+      <h3>Novo porto</h3>
+      <form class="op" id="formPorto"><input id="opPortoNome" placeholder="Nome do porto" required><input id="opPortoRio" placeholder="Rio" required><input id="opPortoLat" type="number" step="any" placeholder="Latitude, ex.: -3.12" required><input id="opPortoLng" type="number" step="any" placeholder="Longitude, ex.: -60.02" required><input id="opPortoNivel" type="number" step="0.1" placeholder="Nível base em metros" required><button>Cadastrar porto</button></form>
+      <h3>Nova ocorrência</h3>
+      <form class="op" id="formOcorrencia"><input id="opOcTitulo" placeholder="Título, ex.: Atraso por banco de areia" required><input id="opOcLocal" placeholder="Embarcação ou porto" required><input id="opOcDesc" placeholder="Descrição curta" required><button>Registrar ocorrência</button></form>
+      <div id="msgOperador"></div>
+    </div>
     <div class="painel"><h2>🧾 Eventos recentes</h2><div class="log" id="log"></div></div>
   </aside>
 </main>
@@ -122,13 +143,37 @@ var BARCOS=[
  {nome:'Encontro das Águas',tipo:'Passageiros',comandante:'Cap. Tiago (fictício)',rota:'amazonas',destino:'Itacoatiara',carga:'Passageiros',base:21,dist:40,dir:1,parado:false}
 ];
 var CARGAS={'PV-1024':{barco:'Negro Vivo',item:'Caixa de medicamentos',destino:'Novo Airão'},'PV-2048':{barco:'Estrela do Amazonas',item:'Material escolar',destino:'Parintins'},'PV-3072':{barco:'Rio Solimões I',item:'Peças de motor',destino:'Coari'}};
+var VIAGENS=[
+ {barco:'Estrela do Amazonas',trecho:'Manaus → Parintins',quando:'ontem, 18:40',atrasoMin:95,ocorrencia:'Banco de areia perto de Itacoatiara'},
+ {barco:'Rio Solimões I',trecho:'Manaus → Coari',quando:'ontem, 09:15',atrasoMin:0,ocorrencia:'Sem ocorrência'},
+ {barco:'Negro Vivo',trecho:'Manaus → Novo Airão',quando:'há 2 dias, 16:20',atrasoMin:35,ocorrencia:'Chuva forte no Rio Negro'},
+ {barco:'Itacoatiara Express',trecho:'Parintins → Manaus',quando:'há 2 dias, 07:50',atrasoMin:140,ocorrencia:'Espera para descarga em Itacoatiara'},
+ {barco:'Airão Turismo',trecho:'Manaus → Novo Airão',quando:'há 3 dias, 12:05',atrasoMin:0,ocorrencia:'Sem ocorrência'}
+];
+var operador={barcos:[],portos:{},ocorrencias:[]};
+try{var salvo=JSON.parse(localStorage.getItem('portoVivoOperador')||'null');if(salvo)operador=salvo;}catch(e){}
+Object.keys(operador.portos||{}).forEach(function(n){PORTOS[n]=operador.portos[n];});
+(operador.barcos||[]).forEach(function(b){BARCOS.push(b);});
+function salvarOperador(){try{var limpo={barcos:operador.barcos.map(function(b){var c={};Object.keys(b).forEach(function(k){if(k!=='marker')c[k]=b[k];});return c;}),portos:operador.portos,ocorrencias:operador.ocorrencias};localStorage.setItem('portoVivoOperador',JSON.stringify(limpo));}catch(e){}}
 var historico={};Object.keys(PORTOS).forEach(function(p){historico[p]=[];for(var i=13;i>=0;i--)historico[p].push(+(PORTOS[p].base-PORTOS[p].tend*i+Math.sin(i)*0.08).toFixed(2));});
 var seca=35,velSim=1,pausado=false,simMin=8*60,selecionado=null,cargaSel=null,ultimo=Date.now(),eventos=[];
 var mapa=L.map('mapa').setView([-3.05,-59.7],7);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap'}).addTo(mapa);
 Object.keys(ROTAS).forEach(function(k){L.polyline(ROTAS[k].pontos,{color:'#12a5b8',weight:4,opacity:.75}).addTo(mapa).bindTooltip(ROTAS[k].nome);});
-Object.keys(PORTOS).forEach(function(nome){var p=PORTOS[nome];L.marker(p.coord,{icon:L.divIcon({className:'',html:'<div class="porto-icone">⚓</div>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(mapa).bindPopup('<b>'+nome+'</b><br>'+p.rio).on('click',function(){document.getElementById('portoGrafico').textContent=nome;desenharGrafico(nome);});});
-BARCOS.forEach(function(b){b.marker=L.marker(posicaoNaRota(ROTAS[b.rota],b.dist),{icon:iconeBarco(b)}).addTo(mapa);b.marker.on('click',function(){selecionado=b;renderBarco();});b.ultimoRegistro='há 12 min (simulado)';});
+var marcadoresPorto={},linhaRotaAnimada=null,marcadorRotaAnimada=null,animRotaT=0;
+function criarMarcadorPorto(nome){var p=PORTOS[nome];marcadoresPorto[nome]=L.marker(p.coord,{icon:L.divIcon({className:'',html:'<div class="porto-icone">⚓</div>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(mapa).bindPopup('<b>'+nome+'</b><br>'+p.rio).on('click',function(){document.getElementById('portoGrafico').textContent=nome;desenharGrafico(nome);});}
+Object.keys(PORTOS).forEach(criarMarcadorPorto);
+function criarMarcadorBarco(b){b.marker=L.marker(posicaoNaRota(ROTAS[b.rota],b.dist),{icon:iconeBarco(b)}).addTo(mapa);b.marker.on('click',function(){selecionado=b;renderBarco();desenharRotaAnimada(b);});if(!b.ultimoRegistro)b.ultimoRegistro='há 12 min (simulado)';}
+BARCOS.forEach(criarMarcadorBarco);
+function pontosAteDestino(b){var rota=ROTAS[b.rota],dest=PORTOS[b.destino];if(!dest)return rota.pontos;var melhor=0,menor=1e9;rota.pontos.forEach(function(pt,i){var d=haversineKm(pt,dest.coord);if(d<menor){menor=d;melhor=i;}});return rota.pontos.slice(0,melhor+1).concat([dest.coord]);}
+function desenharRotaAnimada(b){if(linhaRotaAnimada)mapa.removeLayer(linhaRotaAnimada);if(marcadorRotaAnimada)mapa.removeLayer(marcadorRotaAnimada);
+ var pts=b.destino==='Manaus'?ROTAS[b.rota].pontos.slice().reverse():pontosAteDestino(b);
+ linhaRotaAnimada=L.polyline(pts,{color:'#ffb703',weight:6,opacity:.95,dashArray:'10 12'}).addTo(mapa).bindTooltip('Rota animada: Manaus → '+b.destino+' · tempo estimado '+fmtDur(previsao(b).horas));
+ marcadorRotaAnimada=L.circleMarker(pts[0],{radius:8,color:'#fff',weight:2,fillColor:'#ff5964',fillOpacity:1}).addTo(mapa);
+ linhaRotaAnimada._pontos=pts;animRotaT=0;}
+setInterval(function(){if(!linhaRotaAnimada||pausado)return;var el=linhaRotaAnimada.getElement();if(el)el.style.strokeDashoffset=(-animRotaT*2)+'px';
+ var pts=linhaRotaAnimada._pontos,total=0,segs=[];for(var i=1;i<pts.length;i++){var d=haversineKm(pts[i-1],pts[i]);segs.push(d);total+=d;}
+ animRotaT=(animRotaT+total/90)%total;var acc=0;for(var j=0;j<segs.length;j++){if(animRotaT<=acc+segs[j]){var t=segs[j]?(animRotaT-acc)/segs[j]:0;if(marcadorRotaAnimada)marcadorRotaAnimada.setLatLng([pts[j][0]+(pts[j+1][0]-pts[j][0])*t,pts[j][1]+(pts[j+1][1]-pts[j][1])*t]);break;}acc+=segs[j];}},80);
 function iconeBarco(b){var risco=nivelRisco(seca,ROTAS[b.rota].raso),cls=b.parado?'parado':(risco==='alto'?'risco':'');return L.divIcon({className:'',html:'<div class="barco-icone '+cls+'">⛴</div>',iconSize:[34,34],iconAnchor:[17,17]});}
 function restante(b){var total=ROTAS[b.rota].total;return b.dir>0?Math.max(0,total-b.dist):Math.max(0,b.dist);}
 function velAtual(b){return b.parado?0:velocidadeEfetiva(b.base,seca,ROTAS[b.rota].raso);}
@@ -138,9 +183,10 @@ function fmtDur(h){if(!isFinite(h))return'—';var hh=Math.floor(h),mm=Math.roun
 function previsao(b){var v=velAtual(b),h=b.parado?etaHoras(restante(b),velocidadeEfetiva(b.base,seca,ROTAS[b.rota].raso))+1:etaHoras(restante(b),v);return{horas:h,hora:fmtHora(simMin+h*60)};}
 function log(txt){eventos.unshift(fmtHora(simMin)+' — '+txt);eventos=eventos.slice(0,30);document.getElementById('log').innerHTML=eventos.map(function(e){return'<div>'+e+'</div>';}).join('');}
 function nivelAtual(p){return +(PORTOS[p].base+(50-seca)/50*2.4).toFixed(2);}
-function renderReguas(){document.getElementById('reguas').innerHTML=Object.keys(PORTOS).map(function(p){var t=PORTOS[p].tend+(seca>60?-0.05:0.02);return'<div class="linha"><span><b>'+p+'</b><br><small>'+PORTOS[p].rio+'</small></span><span><b>'+nivelAtual(p).toFixed(2)+' m</b><br><small>'+(t<0?'▼ baixando':'▲ subindo')+' '+Math.abs(t).toFixed(2)+' m/dia</small></span></div>';}).join('');}
+function estadoRio(p){var n=nivelAtual(p),cheia=PORTOS[p].base+1.8,secaLim=PORTOS[p].base-1.8;if(n>=cheia)return{cls:'cheia',txt:'⚠ CHEIA',limite:cheia};if(n<=secaLim)return{cls:'seca',txt:'⚠ SECA',limite:secaLim};return{cls:'normal',txt:'Normal',limite:null};}
+function renderReguas(){document.getElementById('reguas').innerHTML=Object.keys(PORTOS).map(function(p){var t=(PORTOS[p].tend||0)+(seca>60?-0.05:0.02),e=estadoRio(p);return'<div class="linha"><span><b>'+p+'</b> <span class="badge '+e.cls+'">'+e.txt+'</span><br><small>'+PORTOS[p].rio+' · limites '+(PORTOS[p].base-1.8).toFixed(1)+'–'+(PORTOS[p].base+1.8).toFixed(1)+' m</small></span><span><b>'+nivelAtual(p).toFixed(2)+' m</b><br><small>'+(t<0?'▼ baixando':'▲ subindo')+' '+Math.abs(t).toFixed(2)+' m/dia</small></span></div>';}).join('');}
 function desenharGrafico(porto){var c=document.getElementById('grafico'),x=c.getContext('2d'),dados=historico[porto].concat([nivelAtual(porto)]);x.clearRect(0,0,c.width,c.height);var min=Math.min.apply(null,dados)-.3,max=Math.max.apply(null,dados)+.3;x.strokeStyle='#2ec4b6';x.lineWidth=4;x.beginPath();dados.forEach(function(v,i){var px=25+i*(c.width-50)/(dados.length-1),py=c.height-25-(v-min)/(max-min)*(c.height-50);i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();x.fillStyle='#fff';x.font='22px sans-serif';x.fillText(dados[dados.length-1].toFixed(2)+' m',c.width-130,32);}
-function alertasAtuais(){var a=[];if(seca>=60)a.push({n:'alto',t:'Seca forte: trechos rasos com risco de encalhe e atrasos.'});else if(seca>=45)a.push({n:'',t:'Rio baixando: atenção aos trechos rasos.'});
+function alertasAtuais(){var a=[];Object.keys(PORTOS).forEach(function(p){var e=estadoRio(p);if(e.cls==='cheia')a.push({n:'alto',t:'🌊 CHEIA em '+p+': régua em '+nivelAtual(p).toFixed(2)+' m, acima do limite de '+e.limite.toFixed(2)+' m. Risco para ribeirinhos e atracação.'});if(e.cls==='seca')a.push({n:'alto',t:'🏜️ SECA em '+p+': régua em '+nivelAtual(p).toFixed(2)+' m, abaixo do limite de '+e.limite.toFixed(2)+' m. Risco de encalhe e isolamento.'});});if(seca>=60)a.push({n:'alto',t:'Seca forte: trechos rasos com risco de encalhe e atrasos.'});else if(seca>=45)a.push({n:'',t:'Rio baixando: atenção aos trechos rasos.'});
  BARCOS.forEach(function(b){if(status(b)==='Risco de encalhe')a.push({n:'alto',t:b.nome+': risco de encalhe a caminho de '+b.destino+'.'});if(b.parado)a.push({n:'',t:b.nome+' parado no porto fora do horário previsto.'});var p=previsao(b);if(!b.parado&&p.horas<=2)a.push({n:'ok',t:b.nome+' chega a '+b.destino+' por volta das '+p.hora+'.'});});
  if(!a.length)a.push({n:'ok',t:'Nenhum alerta aberto nesta simulação.'});return a;}
 function renderPainel(){var al=alertasAtuais(),atrasados=BARCOS.filter(function(b){return status(b).indexOf('Atrasado')>=0||status(b)==='Risco de encalhe';}).length,chegadas=BARCOS.filter(function(b){return previsao(b).horas<=6;}).length;
@@ -174,9 +220,36 @@ document.getElementById('seca').oninput=function(){seca=+this.value;document.get
 var selPorto=document.getElementById('portoRegistro');Object.keys(PORTOS).forEach(function(p){var o=document.createElement('option');o.textContent=p;selPorto.appendChild(o);});
 document.getElementById('btnRegistrarNivel').onclick=function(){var p=selPorto.value,v=parseFloat(document.getElementById('nivelRegistro').value);if(isNaN(v)){alert('Informe o nível em metros.');return;}historico[p].push(v);PORTOS[p].base=v-(50-seca)/50*2.4;document.getElementById('portoGrafico').textContent=p;desenharGrafico(p);renderPainel();log('Morador registrou nível do rio em '+p+': '+v.toFixed(2)+' m.');};
 document.getElementById('btnCarga').onclick=function(){var cod=document.getElementById('codigoCarga').value.trim().toUpperCase();if(CARGAS[cod]){cargaSel=cod;renderCarga();}else{cargaSel=null;document.getElementById('resultadoCarga').innerHTML='<div class="alerta alto">Código não encontrado nesta simulação. Tente PV-1024, PV-2048 ou PV-3072.</div>';}};
+function renderHistorico(){var oc=(operador.ocorrencias||[]).map(function(o){return'<div class="hist-item"><b>⚠ '+o.titulo+'</b> — '+o.local+'<br><small>'+o.descricao+' · registrada pelo operador</small></div>';}).join('');
+ document.getElementById('historicoViagens').innerHTML=oc+VIAGENS.map(function(v){return'<div class="hist-item"><b>'+v.barco+'</b> · '+v.trecho+'<br><small>Chegou '+v.quando+' · </small>'+(v.atrasoMin?'<span class="atraso">atraso de '+v.atrasoMin+' min</span>':'<span class="no-prazo">no prazo</span>')+'<br><small>'+v.ocorrencia+'</small></div>';}).join('');}
+function atualizarListaBusca(){var dl=document.getElementById('listaBusca');dl.innerHTML=BARCOS.map(function(b){return'<option value="'+b.nome+'">';}).join('')+Object.keys(PORTOS).map(function(p){return'<option value="'+p+'">';}).join('');}
+function buscar(termo){termo=(termo||'').trim().toLowerCase();var box=document.getElementById('resultadosBusca');if(!termo){box.innerHTML='<small>Digite parte do nome.</small>';return;}
+ var barcos=BARCOS.filter(function(b){return b.nome.toLowerCase().indexOf(termo)>=0||b.destino.toLowerCase().indexOf(termo)>=0;});
+ var portos=Object.keys(PORTOS).filter(function(p){return p.toLowerCase().indexOf(termo)>=0;});
+ if(!barcos.length&&!portos.length){box.innerHTML='<div class="alerta alto">Nada encontrado nesta simulação.</div>';return;}
+ box.innerHTML=barcos.map(function(b,i){return'<button class="resultado" data-tipo="barco" data-nome="'+b.nome+'">⛴ '+b.nome+' — a caminho de '+b.destino+' · chega '+previsao(b).hora+'</button>';}).join('')+portos.map(function(p){return'<button class="resultado" data-tipo="porto" data-nome="'+p+'">⚓ Porto de '+p+' — '+PORTOS[p].rio+' · régua '+nivelAtual(p).toFixed(2)+' m</button>';}).join('');
+ box.querySelectorAll('.resultado').forEach(function(btn){btn.onclick=function(){voarPara(btn.dataset.tipo,btn.dataset.nome);};});
+ voarPara(barcos.length?'barco':'porto',barcos.length?barcos[0].nome:portos[0]);}
+function voarPara(tipo,nome){if(tipo==='barco'){var b=BARCOS.filter(function(x){return x.nome===nome;})[0];if(!b)return;selecionado=b;renderBarco();desenharRotaAnimada(b);mapa.flyTo(b.marker.getLatLng(),10,{duration:1.4});setTimeout(function(){b.marker.openPopup&&b.marker.openPopup();},1500);log('Busca: mapa voou até '+b.nome+'.');}
+ else{var p=PORTOS[nome];if(!p)return;document.getElementById('portoGrafico').textContent=nome;desenharGrafico(nome);mapa.flyTo(p.coord,10,{duration:1.4});setTimeout(function(){if(marcadoresPorto[nome])marcadoresPorto[nome].openPopup();},1500);log('Busca: mapa voou até o porto de '+nome+'.');}}
+document.getElementById('btnBuscar').onclick=function(){buscar(document.getElementById('busca').value);};
+document.getElementById('busca').addEventListener('keydown',function(e){if(e.key==='Enter')buscar(this.value);});
+document.getElementById('formBarco').onsubmit=function(e){e.preventDefault();var nome=document.getElementById('opBarcoNome').value.trim();if(!nome)return;
+ var b={nome:nome,tipo:document.getElementById('opBarcoTipo').value,comandante:'Operador (demonstração)',rota:document.getElementById('opBarcoRota').value,destino:document.getElementById('opBarcoDestino').value.trim(),carga:'A definir',base:+document.getElementById('opBarcoVel').value||18,dist:10,dir:1,parado:false};
+ BARCOS.push(b);operador.barcos.push(b);salvarOperador();criarMarcadorBarco(b);atualizarListaBusca();renderPainel();selecionado=b;renderBarco();desenharRotaAnimada(b);voarPara('barco',nome);
+ document.getElementById('msgOperador').innerHTML='<div class="alerta ok">Embarcação '+nome+' cadastrada e salva neste aparelho.</div>';log('Operador cadastrou a embarcação '+nome+'.');this.reset();};
+document.getElementById('formPorto').onsubmit=function(e){e.preventDefault();var nome=document.getElementById('opPortoNome').value.trim();if(!nome)return;
+ var p={coord:[+document.getElementById('opPortoLat').value,+document.getElementById('opPortoLng').value],rio:document.getElementById('opPortoRio').value.trim(),base:+document.getElementById('opPortoNivel').value,tend:0};
+ PORTOS[nome]=p;operador.portos[nome]=p;salvarOperador();historico[nome]=[p.base,p.base,p.base];criarMarcadorPorto(nome);atualizarListaBusca();renderPainel();voarPara('porto',nome);
+ var o=document.createElement('option');o.textContent=nome;selPorto.appendChild(o);
+ document.getElementById('msgOperador').innerHTML='<div class="alerta ok">Porto '+nome+' cadastrado e salvo neste aparelho.</div>';log('Operador cadastrou o porto de '+nome+'.');this.reset();};
+document.getElementById('formOcorrencia').onsubmit=function(e){e.preventDefault();var o={titulo:document.getElementById('opOcTitulo').value.trim(),local:document.getElementById('opOcLocal').value.trim(),descricao:document.getElementById('opOcDesc').value.trim()};
+ operador.ocorrencias.unshift(o);salvarOperador();renderHistorico();
+ document.getElementById('msgOperador').innerHTML='<div class="alerta ok">Ocorrência registrada no histórico.</div>';log('Ocorrência: '+o.titulo+' ('+o.local+').');this.reset();};
+atualizarListaBusca();renderHistorico();
 log('Simulação iniciada com 9 embarcações fictícias.');
 log('Réguas do rio atualizadas nos 6 portos.');
-selecionado=BARCOS[0];renderPainel();renderBarco();desenharGrafico('Manaus');requestAnimationFrame(passo);
+selecionado=BARCOS[0];renderPainel();renderBarco();desenharRotaAnimada(BARCOS[0]);desenharGrafico('Manaus');requestAnimationFrame(passo);
 </script>
 </body>
 </html>
