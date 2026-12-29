@@ -35,6 +35,12 @@ small{opacity:.85}
 form.op{display:grid;gap:7px;margin:8px 0}form.op input,form.op select{width:100%}
 .hist-item{padding:8px 0;border-bottom:1px solid #1b435c}.atraso{color:#ffb703;font-weight:700}.no-prazo{color:#2ec4b6;font-weight:700}canvas{width:100%;height:110px;background:#092033;border-radius:10px}
 .sliderbox{display:flex;align-items:center;gap:10px;flex:1;min-width:260px}input[type=range]{flex:1;padding:0}
+
+.nasa{margin:12px;background:#020617;border:1px solid #164e63;border-radius:16px;padding:14px;background-image:linear-gradient(#0e749022 1px,transparent 1px),linear-gradient(90deg,#0e749022 1px,transparent 1px);background-size:28px 28px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.nasa h2{letter-spacing:.12em;color:#67e8f9}.nasa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.nasa .kpi{background:#082f49cc;border:1px solid #155e75}.nasa .ok{color:#34d399}.nasa .warn{color:#fbbf24}.nasa .bad{color:#fb7185}
+.ais-icone{background:#059669;color:#fff;border:2px solid #a7f3d0;border-radius:50%;width:30px;height:30px;line-height:26px;text-align:center;font-size:16px}
+.ais-icone.aprox{background:#d97706;border-color:#fde68a}
 @media(max-width:900px){.layout{grid-template-columns:1fr}#mapa{height:58vh;min-height:420px}h1{font-size:22px}}
 </style>
 </head>
@@ -43,7 +49,7 @@ form.op{display:grid;gap:7px;margin:8px 0}form.op input,form.op select{width:100
   <div><h1>⚓ Porto Vivo</h1><div class="sub">O sistema nervoso dos rios da Amazônia</div></div>
   <div id="relogio"><b>Horário da simulação:</b> <span id="horaSim">--:--</span></div>
 </header>
-<div class="aviso">Protótipo com dados simulados e nomes fictícios. A previsão é ilustrativa e não é navegação real nem substitui capitania, praticagem ou informações oficiais.</div>
+<div class="aviso">Protótipo: rotas simuladas com nomes fictícios + embarcações AIS reais em Manaus (posição aproximada). A previsão é ilustrativa e não é navegação real nem substitui capitania, praticagem ou informações oficiais.</div>
 
 <div class="controles">
   <button id="btnPausar">⏸ Pausar</button>
@@ -53,6 +59,20 @@ form.op{display:grid;gap:7px;margin:8px 0}form.op input,form.op select{width:100
   <div class="sliderbox"><b>Cheia</b><input id="seca" type="range" min="0" max="100" value="35" aria-label="Controle cheia seca"><b>Seca</b><span id="secaTxt">35%</span></div>
 </div>
 
+<section class="nasa" aria-label="Painel de controle estilo NASA">
+<h2>🛰️ MISSION CONTROL — PORTO VIVO</h2>
+<p><small>Embarcações AIS reais coletadas em 29/12/2026 20:32 UTC da fonte pública Rynda (porto de Manaus). Posição aproximada na área do porto, fonte AIS pública, atualizar periodicamente; não usar para navegação. Velocidade/rumo não coletados.</small></p>
+<div class="nasa-grid">
+<div class="kpi"><b id="nasaUtc">--:--:--</b><span>UTC</span></div>
+<div class="kpi"><b id="nasaLocal">--:--:--</b><span>Hora local</span></div>
+<div class="kpi"><b class="ok" id="nasaPorto">33</b><span>AIS em porto</span></div>
+<div class="kpi"><b class="warn" id="nasaAprox">4</b><span>AIS em aproximação</span></div>
+<div class="kpi"><b id="nasaTotal">37</b><span>AIS cadastradas</span></div>
+<div class="kpi"><b id="nasaSim">9</b><span>simuladas em rota</span></div>
+</div>
+<h3>TELEMETRIA</h3><div id="nasaTelemetria">Selecione uma embarcação AIS no mapa ou na busca.</div>
+<h3>LOG DE EVENTOS</h3><div class="log" id="nasaLog"></div>
+</section>
 <main class="layout">
   <section>
     <div class="painel">
@@ -157,6 +177,18 @@ Object.keys(operador.portos||{}).forEach(function(n){PORTOS[n]=operador.portos[n
 function salvarOperador(){try{var limpo={barcos:operador.barcos.map(function(b){var c={};Object.keys(b).forEach(function(k){if(k!=='marker')c[k]=b[k];});return c;}),portos:operador.portos,ocorrencias:operador.ocorrencias};localStorage.setItem('portoVivoOperador',JSON.stringify(limpo));}catch(e){}}
 var historico={};Object.keys(PORTOS).forEach(function(p){historico[p]=[];for(var i=13;i>=0;i--)historico[p].push(+(PORTOS[p].base-PORTOS[p].tend*i+Math.sin(i)*0.08).toFixed(2));});
 var seca=35,velSim=1,pausado=false,simMin=8*60,selecionado=null,cargaSel=null,ultimo=Date.now(),eventos=[];
+
+var AIS_COLETA='29/12/2026 20:32 UTC · Rynda (BRMAO Manaus)';
+var AIS=[
+['CALILE CAMELY','710001155','porto','66h'],['LOG-IN EVOLUTION','IMO 9961960','porto','5h'],['ITL 7','710005267','porto','1h'],['F/B JOSE LEMOS II','710400686','porto','35h'],['TBL LXXVIII','710000839','porto','271h'],['BERTOLINI XXIV','710000886','porto','8h'],['TBL LXXXII','710000836','porto','10h'],['BERTOLINI XC','710000827','porto','21h'],['JORGE AMADO','IMO 9596870','porto',''],['RIO NEGRO QUEEN','710002683','porto',''],['ESTRELA PP','710002477','porto','3h'],['SAN MARINO II','710001318','porto','50h'],['CAP. PASINATO','710001734','porto',''],['DONA LINDA','227099110','porto',''],['JOSE GUILHERME XIV','710007892','porto','144h'],['JOSE GUILHERME XII','710006716','porto','631h'],['AMERICA','710001891','porto','160h'],['JOSE GUILHERME III','710001152','porto','3h'],['UBFFP DO IPEM AM II','710003927','porto',''],['CT 52','710004723','porto','40h'],['VOYAGER V','710001598','porto','1h'],['CT - 14','710003985','porto',''],['JOSE.GUILHERME.VII','710001648','porto','291h'],['CONFIANCA XIV','710005917','porto','150h'],['BALSA IX','710003995','porto',''],['COLORADO II','710003547','porto','24h'],['FB ANA BEATRIZ IX','710006943','porto','6h'],['MONTE CRISTO II','710004885','porto','10h'],['RN NETUNO','710004999','porto','458h'],['WALDEMIRO LUSTOZA XI','710006298','porto','27h'],['COLORADO III','710003548','porto','30h'],['F/B AMERICA','800000000','porto',''],['CT 29','710003215','porto',''],
+['CMA CGM VERACRUZ','IMO 9418377','aproximacao',''],['FOGAS XXXVI','710000647','aproximacao',''],['NOEMA','IMO 1082419','aproximacao',''],['FOGAS XXXVIII','710008194','aproximacao','']
+].map(function(a,i){var ang=i*2.399963,raio=a[2]==='porto'?0.008+0.0045*Math.sqrt(i):0.055+0.012*(i-33);return{nome:a[0],id:a[1],status:a[2],tempo:a[3],coord:[-3.13+Math.sin(ang)*raio*0.65,-60.02+Math.cos(ang)*raio]};});
+var aisSelecionada=null;
+function statusAis(a){return a.status==='porto'?'Em porto':'Em aproximação';}
+function renderAis(a){aisSelecionada=a;var cor=a.status==='porto'?'ok':'warn';
+ document.getElementById('painelBarco').innerHTML='<h2>🛰️ '+a.nome+'</h2><div class="linha"><span>Identificação AIS</span><b>'+a.id+'</b></div><div class="linha"><span>Status</span><b>'+statusAis(a)+'</b></div>'+(a.tempo?'<div class="linha"><span>Tempo em porto (coleta)</span><b>'+a.tempo+'</b></div>':'')+'<div class="linha"><span>Posição</span><b>aproximada na área do porto</b></div><p><small>Fonte AIS pública Rynda, coleta '+AIS_COLETA+'. Atualizar periodicamente; não usar para navegação. Velocidade/rumo não coletados.</small></p>';
+ document.getElementById('nasaTelemetria').innerHTML='<span class="'+cor+'">● '+statusAis(a).toUpperCase()+'</span> '+a.nome+' · '+a.id+(a.tempo?' · em porto há '+a.tempo+' na coleta':'')+' · posição aproximada -3.13, -60.02';
+ log('AIS selecionada: '+a.nome+' ('+statusAis(a)+').');}
 var mapa=L.map('mapa').setView([-3.05,-59.7],7);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap'}).addTo(mapa);
 Object.keys(ROTAS).forEach(function(k){L.polyline(ROTAS[k].pontos,{color:'#12a5b8',weight:4,opacity:.75}).addTo(mapa).bindTooltip(ROTAS[k].nome);});
@@ -165,6 +197,7 @@ function criarMarcadorPorto(nome){var p=PORTOS[nome];marcadoresPorto[nome]=L.mar
 Object.keys(PORTOS).forEach(criarMarcadorPorto);
 function criarMarcadorBarco(b){b.marker=L.marker(posicaoNaRota(ROTAS[b.rota],b.dist),{icon:iconeBarco(b)}).addTo(mapa);b.marker.on('click',function(){selecionado=b;renderBarco();desenharRotaAnimada(b);});if(!b.ultimoRegistro)b.ultimoRegistro='há 12 min (simulado)';}
 BARCOS.forEach(criarMarcadorBarco);
+AIS.forEach(function(a){a.marker=L.marker(a.coord,{icon:L.divIcon({className:'',html:'<div class="ais-icone '+(a.status==='aproximacao'?'aprox':'')+'">⚓</div>',iconSize:[30,30],iconAnchor:[15,15]})}).addTo(mapa).bindPopup('<b>'+a.nome+'</b><br>'+a.id+'<br>'+statusAis(a)+(a.tempo?' · '+a.tempo+' em porto':'')+'<br><small>Posição aproximada · AIS Rynda 29/12/2026 20:32 UTC</small>');a.marker.on('click',function(){renderAis(a);});});
 function pontosAteDestino(b){var rota=ROTAS[b.rota],dest=PORTOS[b.destino];if(!dest)return rota.pontos;var melhor=0,menor=1e9;rota.pontos.forEach(function(pt,i){var d=haversineKm(pt,dest.coord);if(d<menor){menor=d;melhor=i;}});return rota.pontos.slice(0,melhor+1).concat([dest.coord]);}
 function desenharRotaAnimada(b){if(linhaRotaAnimada)mapa.removeLayer(linhaRotaAnimada);if(marcadorRotaAnimada)mapa.removeLayer(marcadorRotaAnimada);
  var pts=b.destino==='Manaus'?ROTAS[b.rota].pontos.slice().reverse():pontosAteDestino(b);
@@ -181,7 +214,7 @@ function status(b){if(b.parado)return'Parado no porto';var r=nivelRisco(seca,ROT
 function fmtHora(min){min=((min%1440)+1440)%1440;var h=Math.floor(min/60),m=Math.floor(min%60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
 function fmtDur(h){if(!isFinite(h))return'—';var hh=Math.floor(h),mm=Math.round((h-hh)*60);return hh+'h '+String(mm).padStart(2,'0')+'min';}
 function previsao(b){var v=velAtual(b),h=b.parado?etaHoras(restante(b),velocidadeEfetiva(b.base,seca,ROTAS[b.rota].raso))+1:etaHoras(restante(b),v);return{horas:h,hora:fmtHora(simMin+h*60)};}
-function log(txt){eventos.unshift(fmtHora(simMin)+' — '+txt);eventos=eventos.slice(0,30);document.getElementById('log').innerHTML=eventos.map(function(e){return'<div>'+e+'</div>';}).join('');}
+function log(txt){eventos.unshift(fmtHora(simMin)+' — '+txt);eventos=eventos.slice(0,30);var html=eventos.map(function(e){return'<div>'+e+'</div>';}).join('');document.getElementById('log').innerHTML=html;var nl=document.getElementById('nasaLog');if(nl)nl.innerHTML=html;}
 function nivelAtual(p){return +(PORTOS[p].base+(50-seca)/50*2.4).toFixed(2);}
 function estadoRio(p){var n=nivelAtual(p),cheia=PORTOS[p].base+1.8,secaLim=PORTOS[p].base-1.8;if(n>=cheia)return{cls:'cheia',txt:'⚠ CHEIA',limite:cheia};if(n<=secaLim)return{cls:'seca',txt:'⚠ SECA',limite:secaLim};return{cls:'normal',txt:'Normal',limite:null};}
 function renderReguas(){document.getElementById('reguas').innerHTML=Object.keys(PORTOS).map(function(p){var t=(PORTOS[p].tend||0)+(seca>60?-0.05:0.02),e=estadoRio(p);return'<div class="linha"><span><b>'+p+'</b> <span class="badge '+e.cls+'">'+e.txt+'</span><br><small>'+PORTOS[p].rio+' · limites '+(PORTOS[p].base-1.8).toFixed(1)+'–'+(PORTOS[p].base+1.8).toFixed(1)+' m</small></span><span><b>'+nivelAtual(p).toFixed(2)+' m</b><br><small>'+(t<0?'▼ baixando':'▲ subindo')+' '+Math.abs(t).toFixed(2)+' m/dia</small></span></div>';}).join('');}
@@ -222,15 +255,17 @@ document.getElementById('btnRegistrarNivel').onclick=function(){var p=selPorto.v
 document.getElementById('btnCarga').onclick=function(){var cod=document.getElementById('codigoCarga').value.trim().toUpperCase();if(CARGAS[cod]){cargaSel=cod;renderCarga();}else{cargaSel=null;document.getElementById('resultadoCarga').innerHTML='<div class="alerta alto">Código não encontrado nesta simulação. Tente PV-1024, PV-2048 ou PV-3072.</div>';}};
 function renderHistorico(){var oc=(operador.ocorrencias||[]).map(function(o){return'<div class="hist-item"><b>⚠ '+o.titulo+'</b> — '+o.local+'<br><small>'+o.descricao+' · registrada pelo operador</small></div>';}).join('');
  document.getElementById('historicoViagens').innerHTML=oc+VIAGENS.map(function(v){return'<div class="hist-item"><b>'+v.barco+'</b> · '+v.trecho+'<br><small>Chegou '+v.quando+' · </small>'+(v.atrasoMin?'<span class="atraso">atraso de '+v.atrasoMin+' min</span>':'<span class="no-prazo">no prazo</span>')+'<br><small>'+v.ocorrencia+'</small></div>';}).join('');}
-function atualizarListaBusca(){var dl=document.getElementById('listaBusca');dl.innerHTML=BARCOS.map(function(b){return'<option value="'+b.nome+'">';}).join('')+Object.keys(PORTOS).map(function(p){return'<option value="'+p+'">';}).join('');}
+function atualizarListaBusca(){var dl=document.getElementById('listaBusca');dl.innerHTML=AIS.map(function(a){return'<option value="'+a.nome+'">';}).join('')+BARCOS.map(function(b){return'<option value="'+b.nome+'">';}).join('')+Object.keys(PORTOS).map(function(p){return'<option value="'+p+'">';}).join('');}
 function buscar(termo){termo=(termo||'').trim().toLowerCase();var box=document.getElementById('resultadosBusca');if(!termo){box.innerHTML='<small>Digite parte do nome.</small>';return;}
+ var ais=AIS.filter(function(a){return a.nome.toLowerCase().indexOf(termo)>=0||a.id.toLowerCase().indexOf(termo)>=0;});
  var barcos=BARCOS.filter(function(b){return b.nome.toLowerCase().indexOf(termo)>=0||b.destino.toLowerCase().indexOf(termo)>=0;});
  var portos=Object.keys(PORTOS).filter(function(p){return p.toLowerCase().indexOf(termo)>=0;});
- if(!barcos.length&&!portos.length){box.innerHTML='<div class="alerta alto">Nada encontrado nesta simulação.</div>';return;}
- box.innerHTML=barcos.map(function(b,i){return'<button class="resultado" data-tipo="barco" data-nome="'+b.nome+'">⛴ '+b.nome+' — a caminho de '+b.destino+' · chega '+previsao(b).hora+'</button>';}).join('')+portos.map(function(p){return'<button class="resultado" data-tipo="porto" data-nome="'+p+'">⚓ Porto de '+p+' — '+PORTOS[p].rio+' · régua '+nivelAtual(p).toFixed(2)+' m</button>';}).join('');
+ if(!ais.length&&!barcos.length&&!portos.length){box.innerHTML='<div class="alerta alto">Nada encontrado nesta simulação.</div>';return;}
+ box.innerHTML=ais.map(function(a){return'<button class="resultado" data-tipo="ais" data-nome="'+a.nome+'">🛰️ '+a.nome+' — '+statusAis(a)+' · '+a.id+'</button>';}).join('')+barcos.map(function(b,i){return'<button class="resultado" data-tipo="barco" data-nome="'+b.nome+'">⛴ '+b.nome+' — a caminho de '+b.destino+' · chega '+previsao(b).hora+'</button>';}).join('')+portos.map(function(p){return'<button class="resultado" data-tipo="porto" data-nome="'+p+'">⚓ Porto de '+p+' — '+PORTOS[p].rio+' · régua '+nivelAtual(p).toFixed(2)+' m</button>';}).join('');
  box.querySelectorAll('.resultado').forEach(function(btn){btn.onclick=function(){voarPara(btn.dataset.tipo,btn.dataset.nome);};});
- voarPara(barcos.length?'barco':'porto',barcos.length?barcos[0].nome:portos[0]);}
-function voarPara(tipo,nome){if(tipo==='barco'){var b=BARCOS.filter(function(x){return x.nome===nome;})[0];if(!b)return;selecionado=b;renderBarco();desenharRotaAnimada(b);mapa.flyTo(b.marker.getLatLng(),10,{duration:1.4});setTimeout(function(){b.marker.openPopup&&b.marker.openPopup();},1500);log('Busca: mapa voou até '+b.nome+'.');}
+ if(ais.length)voarPara('ais',ais[0].nome);else voarPara(barcos.length?'barco':'porto',barcos.length?barcos[0].nome:portos[0]);}
+function voarPara(tipo,nome){if(tipo==='ais'){var a=AIS.filter(function(x){return x.nome===nome;})[0];if(!a)return;renderAis(a);mapa.flyTo(a.coord,13,{duration:1.4});setTimeout(function(){a.marker.openPopup();},1500);log('Busca: mapa voou até '+a.nome+' (AIS).');}
+ else if(tipo==='barco'){var b=BARCOS.filter(function(x){return x.nome===nome;})[0];if(!b)return;selecionado=b;renderBarco();desenharRotaAnimada(b);mapa.flyTo(b.marker.getLatLng(),10,{duration:1.4});setTimeout(function(){b.marker.openPopup&&b.marker.openPopup();},1500);log('Busca: mapa voou até '+b.nome+'.');}
  else{var p=PORTOS[nome];if(!p)return;document.getElementById('portoGrafico').textContent=nome;desenharGrafico(nome);mapa.flyTo(p.coord,10,{duration:1.4});setTimeout(function(){if(marcadoresPorto[nome])marcadoresPorto[nome].openPopup();},1500);log('Busca: mapa voou até o porto de '+nome+'.');}}
 document.getElementById('btnBuscar').onclick=function(){buscar(document.getElementById('busca').value);};
 document.getElementById('busca').addEventListener('keydown',function(e){if(e.key==='Enter')buscar(this.value);});
@@ -247,6 +282,12 @@ document.getElementById('formOcorrencia').onsubmit=function(e){e.preventDefault(
  operador.ocorrencias.unshift(o);salvarOperador();renderHistorico();
  document.getElementById('msgOperador').innerHTML='<div class="alerta ok">Ocorrência registrada no histórico.</div>';log('Ocorrência: '+o.titulo+' ('+o.local+').');this.reset();};
 atualizarListaBusca();renderHistorico();
+function relogiosNasa(){var d=new Date();document.getElementById('nasaUtc').textContent=d.toISOString().slice(11,19);document.getElementById('nasaLocal').textContent=d.toLocaleTimeString('pt-BR');}
+setInterval(relogiosNasa,1000);relogiosNasa();
+document.getElementById('nasaPorto').textContent=AIS.filter(function(a){return a.status==='porto';}).length;
+document.getElementById('nasaAprox').textContent=AIS.filter(function(a){return a.status==='aproximacao';}).length;
+document.getElementById('nasaTotal').textContent=AIS.length;document.getElementById('nasaSim').textContent=BARCOS.length;
+log('AIS Manaus carregado: 33 em porto, 4 em aproximação (Rynda, 29/12/2026 20:32 UTC).');
 log('Simulação iniciada com 9 embarcações fictícias.');
 log('Réguas do rio atualizadas nos 6 portos.');
 selecionado=BARCOS[0];renderPainel();renderBarco();desenharRotaAnimada(BARCOS[0]);desenharGrafico('Manaus');requestAnimationFrame(passo);
