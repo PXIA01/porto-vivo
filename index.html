@@ -41,6 +41,9 @@ form.op{display:grid;gap:7px;margin:8px 0}form.op input,form.op select{width:100
 .nasa .kpi{background:#082f49cc;border:1px solid #155e75}.nasa .ok{color:#34d399}.nasa .warn{color:#fbbf24}.nasa .bad{color:#fb7185}
 .ais-icone{background:#059669;color:#fff;border:2px solid #a7f3d0;border-radius:50%;width:30px;height:30px;line-height:26px;text-align:center;font-size:16px}
 .ais-icone.aprox{background:#d97706;border-color:#fde68a}
+.ais-icone.vivo{background:#0891b2;border-color:#a5f3fc}.ais-icone.militar{background:#7c3aed;border-color:#ddd6fe}.ais-icone.tanque{background:#dc2626;border-color:#fecaca}.ais-icone.passageiro{background:#2563eb;border-color:#bfdbfe}.ais-icone.carga{background:#059669;border-color:#a7f3d0}.ais-icone.rebocador{background:#ea580c;border-color:#fed7aa}
+.filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}.filtros label{display:grid;gap:4px;font-size:13px;color:#a5f3fc}.filtros input{min-width:230px}
+.status-ais{border:1px solid #155e75;border-radius:10px;padding:10px;background:#082f49cc}
 @media(max-width:900px){.layout{grid-template-columns:1fr}#mapa{height:58vh;min-height:420px}h1{font-size:22px}}
 </style>
 </head>
@@ -69,6 +72,25 @@ form.op{display:grid;gap:7px;margin:8px 0}form.op input,form.op select{width:100
 <div class="kpi"><b class="warn" id="nasaAprox">4</b><span>AIS em aproximação</span></div>
 <div class="kpi"><b id="nasaTotal">37</b><span>AIS cadastradas</span></div>
 <div class="kpi"><b id="nasaSim">9</b><span>simuladas em rota</span></div>
+<div class="kpi"><b class="ok" id="nasaVivo">0</b><span>AIS ao vivo (últimos 10 min)</span></div>
+<div class="kpi"><b id="nasaEscopo">Manaus</b><span>escopo selecionado</span></div>
+</div>
+<div class="filtros" aria-label="Filtros de escopo e tipo">
+<label>Escopo<select id="filtroEscopo"><option value="cidade">Cidade</option><option value="estado">Estado</option><option value="brasil">Brasil</option><option value="mundial">Mundial</option></select></label>
+<label id="boxCidade">Cidade<select id="filtroCidade"></select></label>
+<label id="boxEstado" hidden>Estado<select id="filtroEstado"></select></label>
+<label>Tipo de embarcação<select id="filtroTipo"><option value="todos">Todos</option><option value="carga">Carga</option><option value="tanque">Tanque</option><option value="passageiro">Passageiro</option><option value="rebocador">Rebocador</option><option value="militar">Militar</option><option value="submarino">Submarino</option><option value="porta-avioes">Porta-aviões</option></select></label>
+</div>
+<div class="status-ais">
+<h3>📡 AIS AO VIVO — AISStream.io</h3>
+<p><small>Sem chave, o mapa mantém o snapshot AIS de Manaus já cadastrado (posição aproximada). Para localização real ao vivo, pegue uma chave gratuita em <a href="https://aisstream.io" target="_blank" rel="noopener" style="color:#67e8f9">aisstream.io</a> (criar conta → API Keys) e cole abaixo. A chave fica guardada <b>só no localStorage deste aparelho</b>, nunca no código do site.</small></p>
+<div class="filtros">
+<label>Sua chave AISStream<input id="aisChave" type="password" autocomplete="off" placeholder="Cole sua chave gratuita"></label>
+<button id="btnAisConectar">Conectar ao vivo</button>
+<button id="btnAisDesconectar" class="sec" disabled>Desconectar</button>
+</div>
+<div id="aisStatus"><span class="warn">● Desconectado</span> — mostrando snapshot de Manaus.</div>
+<p><small>⚠️ Submarino e porta-aviões só aparecem quando transmitem AIS público; em operação, geralmente <b>não transmitem</b>. Nenhuma posição militar é inventada: sem sinal público, nada é mostrado. Marcadores ao vivo somem após 10 min sem sinal.</small></p>
 </div>
 <h3>TELEMETRIA</h3><div id="nasaTelemetria">Selecione uma embarcação AIS no mapa ou na busca.</div>
 <h3>LOG DE EVENTOS</h3><div class="log" id="nasaLog"></div>
@@ -291,6 +313,148 @@ log('AIS Manaus carregado: 33 em porto, 4 em aproximação (Rynda, 29/12/2026 20
 log('Simulação iniciada com 9 embarcações fictícias.');
 log('Réguas do rio atualizadas nos 6 portos.');
 selecionado=BARCOS[0];renderPainel();renderBarco();desenharRotaAnimada(BARCOS[0]);desenharGrafico('Manaus');requestAnimationFrame(passo);
+</script>
+
+<script>
+// ===== Escopo, filtro por tipo e AIS ao vivo (AISStream.io) =====
+var ESCOPOS={
+ cidade:{rotulo:'Cidade',itens:{
+  'Manaus':{centro:[-3.13,-60.02],zoom:11,bbox:[[-3.40,-60.40],[-2.90,-59.70]]},
+  'Itacoatiara':{centro:[-3.14,-58.44],zoom:11,bbox:[[-3.40,-58.80],[-2.90,-58.10]]},
+  'Parintins':{centro:[-2.63,-56.74],zoom:11,bbox:[[-2.90,-57.10],[-2.40,-56.40]]},
+  'Santarém':{centro:[-2.44,-54.71],zoom:11,bbox:[[-2.70,-55.05],[-2.20,-54.40]]},
+  'Belém':{centro:[-1.46,-48.49],zoom:11,bbox:[[-1.70,-48.80],[-1.20,-48.20]]},
+  'Santos':{centro:[-23.98,-46.32],zoom:11,bbox:[[-24.20,-46.60],[-23.80,-46.05]]},
+  'Rio de Janeiro':{centro:[-22.90,-43.18],zoom:11,bbox:[[-23.10,-43.50],[-22.70,-42.90]]}
+ }},
+ estado:{rotulo:'Estado',itens:{
+  'Amazonas':{centro:[-4.0,-63.0],zoom:6,bbox:[[-9.90,-73.80],[2.30,-56.00]]},
+  'Pará':{centro:[-3.8,-52.0],zoom:6,bbox:[[-9.85,-58.90],[2.60,-46.00]]},
+  'Amapá':{centro:[1.4,-51.8],zoom:7,bbox:[[-1.25,-54.90],[4.45,-49.80]]},
+  'Rondônia':{centro:[-10.8,-62.8],zoom:7,bbox:[[-13.70,-66.80],[-7.90,-59.80]]},
+  'São Paulo':{centro:[-22.2,-48.7],zoom:7,bbox:[[-25.35,-53.20],[-19.75,-44.70]]},
+  'Rio de Janeiro':{centro:[-22.3,-42.7],zoom:8,bbox:[[-23.40,-44.90],[-20.75,-40.95]]}
+ }},
+ brasil:{centro:[-14.2,-52.0],zoom:4,bbox:[[-33.80,-73.99],[5.30,-34.80]]},
+ mundial:{centro:[15,0],zoom:2,bboxes:[[[-85,-180],[85,0]],[[-85,0],[85,180]]]}
+};
+var escopoAtual='cidade',aisWs=null,aisVivos={},aisConectado=false;
+function escopoInfo(){
+ if(escopoAtual==='cidade')return ESCOPOS.cidade.itens[document.getElementById('filtroCidade').value];
+ if(escopoAtual==='estado')return ESCOPOS.estado.itens[document.getElementById('filtroEstado').value];
+ return ESCOPOS[escopoAtual];
+}
+function escopoNome(){
+ if(escopoAtual==='cidade')return document.getElementById('filtroCidade').value;
+ if(escopoAtual==='estado')return document.getElementById('filtroEstado').value;
+ return escopoAtual==='brasil'?'Brasil':'Mundial';
+}
+function boundingBoxes(){var i=escopoInfo();return i.bboxes||[i.bbox];}
+function aplicarEscopo(voar){
+ document.getElementById('boxCidade').hidden=escopoAtual!=='cidade';
+ document.getElementById('boxEstado').hidden=escopoAtual!=='estado';
+ document.getElementById('nasaEscopo').textContent=escopoNome();
+ var i=escopoInfo();
+ if(voar!==false)mapa.flyTo(i.centro,i.zoom,{duration:1.4});
+ log('Escopo: '+escopoNome()+' · caixa '+JSON.stringify(boundingBoxes()));
+ if(aisConectado)conectarAis(true);
+}
+function classificarTipo(nome,tipoAis){
+ var n=(nome||'').toUpperCase();
+ if(/AIRCRAFT CARRIER|PORTA[- ]?AVI|CVN[-\s]?\d|NAE\s|R0[0-9]\s/.test(n))return'porta-avioes';
+ if(/SUBMARINO|SUBMARINE|SSBN|SSGN|SSN[-\s]?\d|SSK/.test(n))return'submarino';
+ if(tipoAis===35||/MARINHA|NAVY|WARSHIP|PATROL|FRAGATA|CORVETA|DESTROYER|DDG[-\s]?\d|FFG[-\s]?\d/.test(n))return'militar';
+ if(tipoAis===52||tipoAis===31||tipoAis===32||/REBOCADOR|\bTUG\b/.test(n))return'rebocador';
+ if(tipoAis>=80&&tipoAis<=89)return'tanque';
+ if(tipoAis>=60&&tipoAis<=69)return'passageiro';
+ if(tipoAis>=70&&tipoAis<=79)return'carga';
+ if(/^F\/B|^FB\s/.test(n))return'passageiro';
+ if(/CMA CGM|LOG-IN|MAERSK|MSC\s|EVERGREEN/.test(n))return'carga';
+ if(/^FOGAS/.test(n))return'tanque';
+ return'desconhecido';
+}
+var ROTULO_TIPO={carga:'Carga',tanque:'Tanque',passageiro:'Passageiro',rebocador:'Rebocador',militar:'Militar',submarino:'Submarino','porta-avioes':'Porta-aviões',desconhecido:'Tipo não informado'};
+var ICONE_TIPO={carga:'📦',tanque:'🛢️',passageiro:'⛴️',rebocador:'🚤',militar:'🛡️',submarino:'🐋','porta-avioes':'✈️',desconhecido:'🚢'};
+function tipoSelecionado(){return document.getElementById('filtroTipo').value;}
+function aplicarFiltroTipo(){
+ var t=tipoSelecionado(),visiveis=0;
+ AIS.forEach(function(a){a.tipoCat=a.tipoCat||classificarTipo(a.nome,null);var mostrar=t==='todos'||a.tipoCat===t;
+  if(mostrar&&!mapa.hasLayer(a.marker))a.marker.addTo(mapa);
+  if(!mostrar&&mapa.hasLayer(a.marker))mapa.removeLayer(a.marker);});
+ Object.keys(aisVivos).forEach(function(m){var v=aisVivos[m],mostrar=t==='todos'||v.tipoCat===t;
+  if(mostrar){visiveis++;if(!mapa.hasLayer(v.marker))v.marker.addTo(mapa);}
+  else if(mapa.hasLayer(v.marker))mapa.removeLayer(v.marker);});
+ document.getElementById('nasaVivo').textContent=Object.keys(aisVivos).length;
+ log('Filtro de tipo: '+(t==='todos'?'Todos':ROTULO_TIPO[t])+' · '+visiveis+' ao vivo visíveis.');
+}
+function iconeVivo(v){return L.divIcon({className:'',html:'<div class="ais-icone vivo '+v.tipoCat+'" title="'+v.nome+'">'+(ICONE_TIPO[v.tipoCat]||'🚢')+'</div>',iconSize:[30,30],iconAnchor:[15,15]});}
+function popupVivo(v){return '<b>'+v.nome+'</b><br>MMSI '+v.mmsi+' · '+ROTULO_TIPO[v.tipoCat]+
+ (v.vel!=null?'<br>Velocidade: '+Number(v.vel).toFixed(1)+' nós':'')+(v.rumo!=null?'<br>Rumo: '+Math.round(v.rumo)+'°':'')+
+ (v.destino?'<br>Destino: '+v.destino:'')+'<br><small>AIS ao vivo · '+v.lat.toFixed(4)+', '+v.lon.toFixed(4)+' · atualizado '+new Date(v.visto).toLocaleTimeString('pt-BR')+'</small>';}
+function telemetriaVivo(v){document.getElementById('nasaTelemetria').innerHTML='<span class="ok">● AIS AO VIVO</span> '+v.nome+' · MMSI '+v.mmsi+' · '+ROTULO_TIPO[v.tipoCat]+
+ (v.vel!=null?' · '+Number(v.vel).toFixed(1)+' nós':'')+(v.rumo!=null?' · rumo '+Math.round(v.rumo)+'°':'')+' · '+v.lat.toFixed(4)+', '+v.lon.toFixed(4);}
+function upsertVivo(mmsi,dados){
+ var v=aisVivos[mmsi];
+ if(!v){
+  if(Object.keys(aisVivos).length>=2000){var antigo=Object.keys(aisVivos).sort(function(a,b){return aisVivos[a].visto-aisVivos[b].visto;})[0];mapa.removeLayer(aisVivos[antigo].marker);delete aisVivos[antigo];}
+  v=aisVivos[mmsi]={mmsi:mmsi,nome:'MMSI '+mmsi,tipoAis:null,tipoCat:'desconhecido',lat:0,lon:0,vel:null,rumo:null,destino:'',visto:Date.now()};
+  v.marker=L.marker([0,0],{icon:iconeVivo(v)}).bindPopup('');
+  v.marker.on('click',function(){telemetriaVivo(v);});
+ }
+ Object.keys(dados).forEach(function(k){if(dados[k]!==undefined&&dados[k]!==null&&dados[k]!=='')v[k]=dados[k];});
+ v.tipoCat=classificarTipo(v.nome,v.tipoAis);v.visto=Date.now();
+ if(v.lat||v.lon){v.marker.setLatLng([v.lat,v.lon]);v.marker.setIcon(iconeVivo(v));v.marker.setPopupContent(popupVivo(v));
+  var t=tipoSelecionado();if((t==='todos'||v.tipoCat===t)&&!mapa.hasLayer(v.marker))v.marker.addTo(mapa);
+  if(t!=='todos'&&v.tipoCat!==t&&mapa.hasLayer(v.marker))mapa.removeLayer(v.marker);}
+ document.getElementById('nasaVivo').textContent=Object.keys(aisVivos).length;
+}
+function statusAis(txt,cls){document.getElementById('aisStatus').innerHTML='<span class="'+(cls||'warn')+'">● '+txt+'</span>';}
+function conectarAis(reconectar){
+ var chave=document.getElementById('aisChave').value.trim();
+ if(!chave){statusAis('Cole sua chave gratuita do aisstream.io para conectar. Snapshot de Manaus mantido.','warn');return;}
+ try{localStorage.setItem('portoVivoAisKey',chave);}catch(e){}
+ if(aisWs){try{aisWs.onclose=null;aisWs.close();}catch(e){}aisWs=null;}
+ statusAis((reconectar?'Reconectando':'Conectando')+' ao AISStream · escopo '+escopoNome()+'…','warn');
+ aisWs=new WebSocket('wss://stream.aisstream.io/v0/stream');
+ aisWs.onopen=function(){
+  aisWs.send(JSON.stringify({APIKey:chave,BoundingBoxes:boundingBoxes(),FilterMessageTypes:['PositionReport','StandardClassBPositionReport','ShipStaticData']}));
+  aisConectado=true;document.getElementById('btnAisDesconectar').disabled=false;
+  statusAis('Conectado ao vivo · '+escopoNome()+' · aguardando sinais AIS…','ok');
+  log('AIS ao vivo conectado ('+escopoNome()+').');};
+ aisWs.onmessage=function(ev){
+  var m;try{m=JSON.parse(ev.data);}catch(e){return;}
+  if(m.error||m.Error){statusAis('AISStream recusou: '+(m.error||m.Error)+' Confira a chave.','bad');return;}
+  var meta=m.MetaData||{},corpo=(m.Message||{})[m.MessageType]||{};
+  var mmsi=String(meta.MMSI||corpo.UserID||'');if(!mmsi)return;
+  if(m.MessageType==='ShipStaticData'){
+   upsertVivo(mmsi,{nome:(corpo.Name||meta.ShipName||'').trim(),tipoAis:corpo.Type,destino:(corpo.Destination||'').trim()});
+  }else{
+   var lat=corpo.Latitude!=null?corpo.Latitude:meta.latitude,lon=corpo.Longitude!=null?corpo.Longitude:meta.longitude;
+   if(lat==null||lon==null||Math.abs(lat)>90||Math.abs(lon)>180)return;
+   upsertVivo(mmsi,{nome:(meta.ShipName||'').trim(),lat:+lat,lon:+lon,vel:corpo.Sog,rumo:corpo.Cog});
+  }
+  statusAis('Conectado ao vivo · '+escopoNome()+' · '+Object.keys(aisVivos).length+' embarcações nos últimos 10 min','ok');
+ };
+ aisWs.onerror=function(){statusAis('Erro na conexão AISStream. Confira chave e internet.','bad');};
+ aisWs.onclose=function(){aisConectado=false;document.getElementById('btnAisDesconectar').disabled=true;
+  statusAis('Desconectado — marcadores ao vivo expiram em 10 min; snapshot de Manaus mantido.','warn');log('AIS ao vivo desconectado.');};
+}
+setInterval(function(){var limite=Date.now()-10*60*1000,mudou=false;
+ Object.keys(aisVivos).forEach(function(m){if(aisVivos[m].visto<limite){mapa.removeLayer(aisVivos[m].marker);delete aisVivos[m];mudou=true;}});
+ if(mudou)document.getElementById('nasaVivo').textContent=Object.keys(aisVivos).length;},30000);
+(function initFiltros(){
+ var sc=document.getElementById('filtroCidade'),se=document.getElementById('filtroEstado');
+ Object.keys(ESCOPOS.cidade.itens).forEach(function(n){var o=document.createElement('option');o.textContent=n;sc.appendChild(o);});
+ Object.keys(ESCOPOS.estado.itens).forEach(function(n){var o=document.createElement('option');o.textContent=n;se.appendChild(o);});
+ try{document.getElementById('aisChave').value=localStorage.getItem('portoVivoAisKey')||'';}catch(e){}
+ document.getElementById('filtroEscopo').onchange=function(){escopoAtual=this.value;aplicarEscopo(true);};
+ sc.onchange=function(){aplicarEscopo(true);};
+ se.onchange=function(){aplicarEscopo(true);};
+ document.getElementById('filtroTipo').onchange=aplicarFiltroTipo;
+ document.getElementById('btnAisConectar').onclick=function(){conectarAis(false);};
+ document.getElementById('btnAisDesconectar').onclick=function(){if(aisWs)aisWs.close();};
+ aplicarEscopo(false);
+})();
 </script>
 </body>
 </html>
