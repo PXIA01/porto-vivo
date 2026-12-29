@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Porto Vivo — Protótipo</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#07131c;color:#eaf6ff}
+header{padding:14px 16px;background:linear-gradient(120deg,#073b4c,#0a6e7e);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+h1{margin:0;font-size:26px}.sub{opacity:.9;font-size:14px}
+.aviso{background:#fff3cd;color:#5c4400;padding:10px 16px;font-weight:600;font-size:14px}
+.controles{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;background:#0b2233}
+button{background:#12a5b8;color:#fff;border:0;border-radius:10px;padding:11px 14px;font-size:15px;font-weight:700;cursor:pointer}
+button.sec{background:#173a4f}button.ativo{background:#ffb703;color:#222}
+select,input{background:#fff;color:#111;border-radius:10px;border:0;padding:11px;font-size:15px}
+.layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:12px;padding:12px}
+#mapa{height:72vh;min-height:480px;border-radius:16px;overflow:hidden;border:2px solid #14586b}
+.painel{background:#0d2739;border:1px solid #17465c;border-radius:16px;padding:14px;margin-bottom:12px}
+.painel h2{margin:0 0 10px;font-size:19px}.painel h3{margin:12px 0 6px}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.kpi{background:#12364d;border-radius:12px;padding:10px}.kpi b{display:block;font-size:24px}.kpi span{font-size:13px;opacity:.85}
+.linha{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #1b435c}
+.alerta{background:#4a2b12;border-left:5px solid #ffb703;border-radius:8px;padding:9px;margin:7px 0}
+.alerta.alto{background:#571d1d;border-color:#ff5964}.alerta.ok{background:#123f2c;border-color:#2ec4b6}
+.log{max-height:190px;overflow:auto;font-size:14px}.log div{padding:6px 0;border-bottom:1px solid #1b435c}
+.barco-icone{background:#ffb703;color:#111;border:2px solid #fff;border-radius:50%;width:34px;height:34px;line-height:30px;text-align:center;font-size:19px;box-shadow:0 2px 8px #0008}
+.barco-icone.risco{background:#ff5964;color:#fff}.barco-icone.parado{background:#8ecae6}
+.porto-icone{background:#073b4c;color:#fff;border:2px solid #2ec4b6;border-radius:50%;width:28px;height:28px;line-height:24px;text-align:center;font-weight:800}
+small{opacity:.85}canvas{width:100%;height:110px;background:#092033;border-radius:10px}
+.sliderbox{display:flex;align-items:center;gap:10px;flex:1;min-width:260px}input[type=range]{flex:1;padding:0}
+@media(max-width:900px){.layout{grid-template-columns:1fr}#mapa{height:58vh;min-height:420px}h1{font-size:22px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>⚓ Porto Vivo</h1><div class="sub">O sistema nervoso dos rios da Amazônia</div></div>
+  <div id="relogio"><b>Horário da simulação:</b> <span id="horaSim">--:--</span></div>
+</header>
+<div class="aviso">Protótipo com dados simulados e nomes fictícios. A previsão é ilustrativa e não é navegação real nem substitui capitania, praticagem ou informações oficiais.</div>
+
+<div class="controles">
+  <button id="btnPausar">⏸ Pausar</button>
+  <button class="vel ativo" data-vel="1">1x</button>
+  <button class="vel" data-vel="10">10x</button>
+  <button class="vel" data-vel="60">60x</button>
+  <div class="sliderbox"><b>Cheia</b><input id="seca" type="range" min="0" max="100" value="35" aria-label="Controle cheia seca"><b>Seca</b><span id="secaTxt">35%</span></div>
+</div>
+
+<main class="layout">
+  <section>
+    <div id="mapa" aria-label="Mapa simulado dos rios"></div>
+    <div class="painel" style="margin-top:12px">
+      <h2>📦 Rastrear carga</h2>
+      <p><small>Exemplos: <b>PV-1024</b>, <b>PV-2048</b> e <b>PV-3072</b>. A previsão acompanha o barco em tempo real.</small></p>
+      <input id="codigoCarga" placeholder="Digite o código, ex.: PV-1024" style="width:65%">
+      <button id="btnCarga">Buscar</button>
+      <div id="resultadoCarga" style="margin-top:10px">Nenhuma carga consultada ainda.</div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="painel"><h2>📊 Painel geral</h2><div class="kpis" id="kpis"></div></div>
+
+    <div class="painel" id="painelBarco">
+      <h2>🚢 Embarcação</h2>
+      <p>Toque num barco no mapa para ver rota, carga e previsão de chegada.</p>
+    </div>
+
+    <div class="painel">
+      <h2>🌊 Nível do rio</h2>
+      <div id="reguas"></div>
+      <h3>Últimos dias — <span id="portoGrafico">Manaus</span></h3>
+      <canvas id="grafico" width="640" height="220"></canvas>
+      <h3>Registrar como morador</h3>
+      <select id="portoRegistro"></select>
+      <input id="nivelRegistro" type="number" step="0.01" placeholder="Nível em metros" style="width:130px">
+      <button id="btnRegistrarNivel">Registrar nível do rio</button>
+      <p><small>Na versão real, o morador poderia enviar foto da régua e a IA ajudaria a ler o nível.</small></p>
+    </div>
+
+    <div class="painel"><h2>🚨 Alertas ao vivo</h2><div id="alertas"></div></div>
+    <div class="painel"><h2>🧾 Eventos recentes</h2><div class="log" id="log"></div></div>
+  </aside>
+</main>
+
+<script>
+// Lógica pura (testável em Node)
+function haversineKm(a,b){var R=6371,dLat=(b[0]-a[0])*Math.PI/180,dLon=(b[1]-a[1])*Math.PI/180,la1=a[0]*Math.PI/180,la2=b[0]*Math.PI/180,h=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(la1)*Math.cos(la2)*Math.sin(dLon/2)*Math.sin(dLon/2);return 2*R*Math.asin(Math.sqrt(h));}
+function velocidadeEfetiva(baseKmh,seca,raso){var f=1-0.55*(seca/100)*raso;return Math.max(2,baseKmh*f);}
+function etaHoras(distKm,velKmh){return velKmh>0?distKm/velKmh:Infinity;}
+function nivelRisco(seca,raso){var p=(seca/100)*raso;return p>=0.62?'alto':(p>=0.38?'medio':'baixo');}
+if(typeof module!=='undefined'&&module.exports){module.exports={haversineKm:haversineKm,velocidadeEfetiva:velocidadeEfetiva,etaHoras:etaHoras,nivelRisco:nivelRisco};}
+</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+var PORTOS={
+ 'Manaus':{coord:[-3.119,-60.022],rio:'Rio Negro',base:24.8,tend:-0.04},
+ 'Itacoatiara':{coord:[-3.143,-58.444],rio:'Rio Amazonas',base:18.6,tend:-0.06},
+ 'Parintins':{coord:[-2.628,-56.735],rio:'Rio Amazonas',base:15.9,tend:-0.03},
+ 'Manacapuru':{coord:[-3.299,-60.621],rio:'Solimões',base:22.4,tend:-0.05},
+ 'Coari':{coord:[-4.085,-63.141],rio:'Solimões',base:20.7,tend:0.02},
+ 'Novo Airão':{coord:[-2.621,-60.945],rio:'Rio Negro',base:25.6,tend:-0.02}
+};
+var ROTAS={
+ amazonas:{nome:'Manaus → Itacoatiara → Parintins',raso:0.75,pontos:[[-3.119,-60.022],[-3.08,-59.55],[-3.16,-59.05],[-3.143,-58.444],[-3.02,-57.95],[-2.82,-57.35],[-2.628,-56.735]]},
+ solimoes:{nome:'Manaus → Manacapuru → Coari',raso:0.9,pontos:[[-3.119,-60.022],[-3.22,-60.35],[-3.299,-60.621],[-3.45,-61.25],[-3.72,-61.95],[-3.95,-62.55],[-4.085,-63.141]]},
+ negro:{nome:'Manaus → Novo Airão',raso:0.55,pontos:[[-3.119,-60.022],[-2.98,-60.28],[-2.84,-60.55],[-2.72,-60.78],[-2.621,-60.945]]}
+};
+Object.keys(ROTAS).forEach(function(k){var r=ROTAS[k];r.segs=[];r.total=0;for(var i=1;i<r.pontos.length;i++){var d=haversineKm(r.pontos[i-1],r.pontos[i]);r.segs.push(d);r.total+=d;}});
+function posicaoNaRota(rota,dist){dist=Math.max(0,Math.min(rota.total,dist));var acc=0;for(var i=0;i<rota.segs.length;i++){if(dist<=acc+rota.segs[i]||i===rota.segs.length-1){var t=rota.segs[i]?(dist-acc)/rota.segs[i]:0,a=rota.pontos[i],b=rota.pontos[i+1];return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];}acc+=rota.segs[i];}return rota.pontos[rota.pontos.length-1];}
+
+var BARCOS=[
+ {nome:'Estrela do Amazonas',tipo:'Carga',comandante:'Cap. Raimundo (fictício)',rota:'amazonas',destino:'Parintins',carga:'Alimentos e material de construção',base:18,dist:95,dir:1,parado:false},
+ {nome:'Rio Solimões I',tipo:'Passageiros',comandante:'Cap. Marta (fictícia)',rota:'solimoes',destino:'Coari',carga:'Passageiros e encomendas',base:22,dist:150,dir:1,parado:false},
+ {nome:'Negro Vivo',tipo:'Encomendas',comandante:'Cap. Jorge (fictício)',rota:'negro',destino:'Novo Airão',carga:'Encomendas e medicamentos',base:20,dist:38,dir:1,parado:false},
+ {nome:'Itacoatiara Express',tipo:'Carga',comandante:'Cap. Lúcia (fictícia)',rota:'amazonas',destino:'Manaus',carga:'Produtos regionais',base:17,dist:260,dir:-1,parado:false},
+ {nome:'Coari Energia',tipo:'Combustível',comandante:'Cap. Pedro (fictício)',rota:'solimoes',destino:'Manaus',carga:'Combustível',base:14,dist:300,dir:-1,parado:false},
+ {nome:'Airão Turismo',tipo:'Passageiros',comandante:'Cap. Ana (fictícia)',rota:'negro',destino:'Manaus',carga:'Passageiros',base:24,dist:95,dir:-1,parado:false},
+ {nome:'Parintins Azul',tipo:'Encomendas',comandante:'Cap. Carlos (fictício)',rota:'amazonas',destino:'Parintins',carga:'Encomendas do comércio',base:19,dist:330,dir:1,parado:false},
+ {nome:'Manacapuru Forte',tipo:'Carga',comandante:'Cap. Rosa (fictícia)',rota:'solimoes',destino:'Manacapuru',carga:'Gêneros alimentícios',base:16,dist:62,dir:1,parado:true},
+ {nome:'Encontro das Águas',tipo:'Passageiros',comandante:'Cap. Tiago (fictício)',rota:'amazonas',destino:'Itacoatiara',carga:'Passageiros',base:21,dist:40,dir:1,parado:false}
+];
+var CARGAS={'PV-1024':{barco:'Negro Vivo',item:'Caixa de medicamentos',destino:'Novo Airão'},'PV-2048':{barco:'Estrela do Amazonas',item:'Material escolar',destino:'Parintins'},'PV-3072':{barco:'Rio Solimões I',item:'Peças de motor',destino:'Coari'}};
+var historico={};Object.keys(PORTOS).forEach(function(p){historico[p]=[];for(var i=13;i>=0;i--)historico[p].push(+(PORTOS[p].base-PORTOS[p].tend*i+Math.sin(i)*0.08).toFixed(2));});
+var seca=35,velSim=1,pausado=false,simMin=8*60,selecionado=null,cargaSel=null,ultimo=Date.now(),eventos=[];
+var mapa=L.map('mapa').setView([-3.05,-59.7],7);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap'}).addTo(mapa);
+Object.keys(ROTAS).forEach(function(k){L.polyline(ROTAS[k].pontos,{color:'#12a5b8',weight:4,opacity:.75}).addTo(mapa).bindTooltip(ROTAS[k].nome);});
+Object.keys(PORTOS).forEach(function(nome){var p=PORTOS[nome];L.marker(p.coord,{icon:L.divIcon({className:'',html:'<div class="porto-icone">⚓</div>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(mapa).bindPopup('<b>'+nome+'</b><br>'+p.rio).on('click',function(){document.getElementById('portoGrafico').textContent=nome;desenharGrafico(nome);});});
+BARCOS.forEach(function(b){b.marker=L.marker(posicaoNaRota(ROTAS[b.rota],b.dist),{icon:iconeBarco(b)}).addTo(mapa);b.marker.on('click',function(){selecionado=b;renderBarco();});b.ultimoRegistro='há 12 min (simulado)';});
+function iconeBarco(b){var risco=nivelRisco(seca,ROTAS[b.rota].raso),cls=b.parado?'parado':(risco==='alto'?'risco':'');return L.divIcon({className:'',html:'<div class="barco-icone '+cls+'">⛴</div>',iconSize:[34,34],iconAnchor:[17,17]});}
+function restante(b){var total=ROTAS[b.rota].total;return b.dir>0?Math.max(0,total-b.dist):Math.max(0,b.dist);}
+function velAtual(b){return b.parado?0:velocidadeEfetiva(b.base,seca,ROTAS[b.rota].raso);}
+function status(b){if(b.parado)return'Parado no porto';var r=nivelRisco(seca,ROTAS[b.rota].raso);if(r==='alto')return'Risco de encalhe';if(seca>=65)return'Atrasado pela seca';return'Navegando';}
+function fmtHora(min){min=((min%1440)+1440)%1440;var h=Math.floor(min/60),m=Math.floor(min%60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
+function fmtDur(h){if(!isFinite(h))return'—';var hh=Math.floor(h),mm=Math.round((h-hh)*60);return hh+'h '+String(mm).padStart(2,'0')+'min';}
+function previsao(b){var v=velAtual(b),h=b.parado?etaHoras(restante(b),velocidadeEfetiva(b.base,seca,ROTAS[b.rota].raso))+1:etaHoras(restante(b),v);return{horas:h,hora:fmtHora(simMin+h*60)};}
+function log(txt){eventos.unshift(fmtHora(simMin)+' — '+txt);eventos=eventos.slice(0,30);document.getElementById('log').innerHTML=eventos.map(function(e){return'<div>'+e+'</div>';}).join('');}
+function nivelAtual(p){return +(PORTOS[p].base+(50-seca)/50*2.4).toFixed(2);}
+function renderReguas(){document.getElementById('reguas').innerHTML=Object.keys(PORTOS).map(function(p){var t=PORTOS[p].tend+(seca>60?-0.05:0.02);return'<div class="linha"><span><b>'+p+'</b><br><small>'+PORTOS[p].rio+'</small></span><span><b>'+nivelAtual(p).toFixed(2)+' m</b><br><small>'+(t<0?'▼ baixando':'▲ subindo')+' '+Math.abs(t).toFixed(2)+' m/dia</small></span></div>';}).join('');}
+function desenharGrafico(porto){var c=document.getElementById('grafico'),x=c.getContext('2d'),dados=historico[porto].concat([nivelAtual(porto)]);x.clearRect(0,0,c.width,c.height);var min=Math.min.apply(null,dados)-.3,max=Math.max.apply(null,dados)+.3;x.strokeStyle='#2ec4b6';x.lineWidth=4;x.beginPath();dados.forEach(function(v,i){var px=25+i*(c.width-50)/(dados.length-1),py=c.height-25-(v-min)/(max-min)*(c.height-50);i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();x.fillStyle='#fff';x.font='22px sans-serif';x.fillText(dados[dados.length-1].toFixed(2)+' m',c.width-130,32);}
+function alertasAtuais(){var a=[];if(seca>=60)a.push({n:'alto',t:'Seca forte: trechos rasos com risco de encalhe e atrasos.'});else if(seca>=45)a.push({n:'',t:'Rio baixando: atenção aos trechos rasos.'});
+ BARCOS.forEach(function(b){if(status(b)==='Risco de encalhe')a.push({n:'alto',t:b.nome+': risco de encalhe a caminho de '+b.destino+'.'});if(b.parado)a.push({n:'',t:b.nome+' parado no porto fora do horário previsto.'});var p=previsao(b);if(!b.parado&&p.horas<=2)a.push({n:'ok',t:b.nome+' chega a '+b.destino+' por volta das '+p.hora+'.'});});
+ if(!a.length)a.push({n:'ok',t:'Nenhum alerta aberto nesta simulação.'});return a;}
+function renderPainel(){var al=alertasAtuais(),atrasados=BARCOS.filter(function(b){return status(b).indexOf('Atrasado')>=0||status(b)==='Risco de encalhe';}).length,chegadas=BARCOS.filter(function(b){return previsao(b).horas<=6;}).length;
+ document.getElementById('kpis').innerHTML='<div class="kpi"><b>'+BARCOS.length+'</b><span>embarcações ativas</span></div><div class="kpi"><b>'+atrasados+'</b><span>atrasadas / em risco</span></div><div class="kpi"><b>'+al.filter(function(x){return x.n!=='ok';}).length+'</b><span>alertas abertos</span></div><div class="kpi"><b>'+nivelAtual('Manaus').toFixed(2)+' m</b><span>Rio Negro em Manaus</span></div><div class="kpi"><b>'+chegadas+'</b><span>chegadas nas próximas 6h</span></div><div class="kpi"><b>'+seca+'%</b><span>intensidade da seca</span></div>';
+ document.getElementById('alertas').innerHTML=al.map(function(x){return'<div class="alerta '+x.n+'">'+x.t+'</div>';}).join('');
+ document.getElementById('horaSim').textContent=fmtHora(simMin);renderReguas();}
+function renderBarco(){if(!selecionado)return;var b=selecionado,p=previsao(b);
+ document.getElementById('painelBarco').innerHTML='<h2>⛴ '+b.nome+'</h2>'+
+ '<div class="linha"><span>Tipo</span><b>'+b.tipo+'</b></div><div class="linha"><span>Comandante</span><b>'+b.comandante+'</b></div>'+
+ '<div class="linha"><span>Rota</span><b>'+ROTAS[b.rota].nome+'</b></div><div class="linha"><span>Destino</span><b>'+b.destino+'</b></div>'+
+ '<div class="linha"><span>Status</span><b>'+status(b)+'</b></div><div class="linha"><span>Velocidade</span><b>'+velAtual(b).toFixed(1)+' km/h</b></div>'+
+ '<div class="linha"><span>Distância restante</span><b>'+restante(b).toFixed(0)+' km</b></div>'+
+ '<div class="linha"><span>Previsão de chegada</span><b>'+p.hora+' (faltam '+fmtDur(p.horas)+')</b></div>'+
+ '<div class="linha"><span>Carga</span><b>'+b.carga+'</b></div><div class="linha"><span>Último registro</span><b>'+b.ultimoRegistro+'</b></div>'+
+ '<p><button id="btnLoc">📍 Enviar localização</button> <button id="btnWhats" class="sec">Copiar acompanhamento para WhatsApp</button></p><div id="msgBarco"></div>';
+ document.getElementById('btnLoc').onclick=function(){b.ultimoRegistro='agora, às '+fmtHora(simMin)+' (simulado)';log(b.nome+' enviou localização com um toque.');renderBarco();};
+ document.getElementById('btnWhats').onclick=function(){var txt='Porto Vivo (simulação): '+b.nome+' a caminho de '+b.destino+'. Previsão de chegada às '+p.hora+' (faltam '+fmtDur(p.horas)+'). Status: '+status(b)+'.';copiar(txt,'msgBarco');};}
+function copiar(txt,id){function ok(){document.getElementById(id).innerHTML='<div class="alerta ok">Texto copiado. É só colar no WhatsApp.</div>';}
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(ok,function(){document.getElementById(id).textContent=txt;});else document.getElementById(id).textContent=txt;}
+function renderCarga(){if(!cargaSel)return;var c=CARGAS[cargaSel],b=BARCOS.filter(function(x){return x.nome===c.barco;})[0],p=previsao(b);
+ document.getElementById('resultadoCarga').innerHTML='<div class="alerta ok"><b>'+cargaSel+' — '+c.item+'</b><br>Está no barco <b>'+b.nome+'</b>, a caminho de <b>'+c.destino+'</b>.<br>Previsão de chegada: <b>'+p.hora+'</b> (faltam '+fmtDur(p.horas)+'). Status: '+status(b)+'.</div>';}
+function passo(){var agora=Date.now(),dt=Math.min(1,(agora-ultimo)/1000);ultimo=agora;
+ if(!pausado){var horasSim=dt*velSim*10/3600;simMin+=horasSim*60;
+  BARCOS.forEach(function(b){if(!b.parado){b.dist+=b.dir*velAtual(b)*horasSim;var total=ROTAS[b.rota].total;if(b.dist>=total){b.dist=total;b.dir=-1;log(b.nome+' chegou ao fim da rota e iniciou o retorno (simulação).');}if(b.dist<=0){b.dist=0;b.dir=1;log(b.nome+' saiu de Manaus (simulação).');}}
+   b.marker.setLatLng(posicaoNaRota(ROTAS[b.rota],b.dist));b.marker.setIcon(iconeBarco(b));});
+  renderPainel();if(selecionado)renderBarco();if(cargaSel)renderCarga();}
+ requestAnimationFrame(passo);}
+document.getElementById('btnPausar').onclick=function(){pausado=!pausado;this.textContent=pausado?'▶ Continuar':'⏸ Pausar';};
+document.querySelectorAll('.vel').forEach(function(btn){btn.onclick=function(){velSim=+btn.dataset.vel;document.querySelectorAll('.vel').forEach(function(x){x.classList.remove('ativo');});btn.classList.add('ativo');};});
+document.getElementById('seca').oninput=function(){seca=+this.value;document.getElementById('secaTxt').textContent=seca+'%';renderPainel();desenharGrafico(document.getElementById('portoGrafico').textContent);if(selecionado)renderBarco();};
+var selPorto=document.getElementById('portoRegistro');Object.keys(PORTOS).forEach(function(p){var o=document.createElement('option');o.textContent=p;selPorto.appendChild(o);});
+document.getElementById('btnRegistrarNivel').onclick=function(){var p=selPorto.value,v=parseFloat(document.getElementById('nivelRegistro').value);if(isNaN(v)){alert('Informe o nível em metros.');return;}historico[p].push(v);PORTOS[p].base=v-(50-seca)/50*2.4;document.getElementById('portoGrafico').textContent=p;desenharGrafico(p);renderPainel();log('Morador registrou nível do rio em '+p+': '+v.toFixed(2)+' m.');};
+document.getElementById('btnCarga').onclick=function(){var cod=document.getElementById('codigoCarga').value.trim().toUpperCase();if(CARGAS[cod]){cargaSel=cod;renderCarga();}else{cargaSel=null;document.getElementById('resultadoCarga').innerHTML='<div class="alerta alto">Código não encontrado nesta simulação. Tente PV-1024, PV-2048 ou PV-3072.</div>';}};
+log('Simulação iniciada com 9 embarcações fictícias.');
+log('Réguas do rio atualizadas nos 6 portos.');
+selecionado=BARCOS[0];renderPainel();renderBarco();desenharGrafico('Manaus');requestAnimationFrame(passo);
+</script>
+</body>
+</html>
